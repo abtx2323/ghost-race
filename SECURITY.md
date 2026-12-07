@@ -9,7 +9,7 @@ What it does to protect what's in your logs:
 - Log files and share links are treated as untrusted input: text is drawn on a canvas or set as plain text, never as HTML, files over 300 MB or 200,000 events are refused, and share links are size-checked before and after decompression.
 - Share links hold ghost names, timings, tool types and token counts only. The race sits after the `#` in the link, which browsers don't send to the server.
 
-The `race` command runs AI agents on your code. Each agent works in its own git worktree, and the command prints exactly how each one will run and asks before starting. Claude Code runs with `--permission-mode acceptEdits --allowedTools Bash`, which lets it run shell commands without a sandbox; Codex runs with `--full-auto` inside its workspace sandbox. Only race agents on code you're comfortable letting them change.
+The `race` command runs AI agents on your code. Each agent works in its own git worktree, and the command prints exactly how each one will run and asks before starting. Claude Code runs with `--permission-mode acceptEdits --allowedTools Bash`, which lets it run shell commands without a sandbox; Codex runs with `--full-auto` inside its workspace sandbox. Only race agents on code you're comfortable letting them change. On Windows, the agents' CLIs are looked up on your PATH only, never in the repository folder, and the task text reaches them as plain text: it is escaped so cmd.exe never treats it as commands or `%VARIABLES%`.
 
 ## Reporting a vulnerability
 

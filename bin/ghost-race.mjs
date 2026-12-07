@@ -15,6 +15,7 @@ import readline from 'node:readline';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findOnPath, windowsCommand } from './win-spawn.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -83,7 +84,10 @@ function git(cwd, args, opts = {}) {
 }
 
 function hasCommand(bin) {
-  const r = spawnSync(bin, ['--version'], { stdio: 'ignore', shell: process.platform === 'win32' });
+  // On Windows, look on PATH instead of running `bin` through cmd.exe, which
+  // would also run a claude.cmd sitting in the current folder (see win-spawn.mjs).
+  if (process.platform === 'win32') return Boolean(findOnPath(bin));
+  const r = spawnSync(bin, ['--version'], { stdio: 'ignore' });
   return !r.error && r.status !== 127;
 }
 
@@ -301,10 +305,10 @@ async function cmdRace(args) {
       const logPath = path.join(runDir, 'logs', `${r.id}.jsonl`);
       const log = fs.createWriteStream(logPath);
       const errLog = fs.createWriteStream(path.join(runDir, 'logs', `${r.id}.stderr.log`));
-      // npm installs agent CLIs as .cmd shims on Windows, which need a shell and quoted args
-      const win = process.platform === 'win32';
-      const argv = win ? r.args.map((a) => '"' + String(a).replace(/"/g, '\\"') + '"') : r.args;
-      const child = spawn(r.def.bin, argv, { cwd: r.wt, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], shell: win });
+      // On Windows the task text must not reach cmd.exe as syntax (see win-spawn.mjs).
+      const opts = { cwd: r.wt, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] };
+      const w = process.platform === 'win32' ? windowsCommand(r.def.bin, r.args) : null;
+      const child = w ? spawn(w.file, w.args, { ...opts, ...w.options }) : spawn(r.def.bin, r.args, opts);
       r.child = child;
       r.logPath = logPath;
       let timedOut = false;
