@@ -61,6 +61,22 @@ export function windowsCommand(bin, args, env = process.env) {
   if (!file) return null;
   if (!/\.(cmd|bat)$/i.test(file)) return { file, args: [...args], options: {} };
   const line = [file.replace(CMD_META, '^$1'), ...args.map((a) => quoteForCmd(a, true))].join(' ');
-  const cmd = env.ComSpec || env.COMSPEC || path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
-  return { file: cmd, args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true } };
+  return { file: cmdExe(env), args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true } };
+}
+
+// How to open `target` (a file) with its default app on Windows, as
+// { file, args, options } for child_process.spawn. cmd.exe's `start` does the
+// opening; the target is escaped like any other argument, so a folder name with
+// & or %VAR% in it stays text instead of becoming cmd.exe syntax. The empty ""
+// is start's window title, without which a quoted target would be taken as the
+// title instead.
+export function windowsOpenCommand(target, env = process.env) {
+  const line = `start "" ${quoteForCmd(target)}`;
+  return { file: cmdExe(env), args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true } };
+}
+
+// cmd.exe by full path, never by bare name, which would also find a cmd.exe in
+// the current folder.
+function cmdExe(env) {
+  return env.ComSpec || env.COMSPEC || path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
 }

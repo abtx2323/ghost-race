@@ -15,7 +15,7 @@ import readline from 'node:readline';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findOnPath, windowsCommand } from './win-spawn.mjs';
+import { findOnPath, windowsCommand, windowsOpenCommand } from './win-spawn.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -78,7 +78,13 @@ function parseArgs(argv) {
 }
 
 function git(cwd, args, opts = {}) {
-  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', ...opts });
+  const argv = ['-C', cwd, ...args];
+  // On Windows, Node looks for a bare program name in the current folder before
+  // PATH, and the current folder is usually the repository being raced, so a
+  // git.exe committed there would run. Find git on PATH only (see win-spawn.mjs).
+  const w = process.platform === 'win32' ? windowsCommand('git', argv) : null;
+  if (process.platform === 'win32' && !w) fail("git isn't installed or isn't on your PATH.");
+  const r = w ? spawnSync(w.file, w.args, { encoding: 'utf8', ...opts, ...w.options }) : spawnSync('git', argv, { encoding: 'utf8', ...opts });
   if (r.error) fail("git isn't installed or isn't on your PATH.");
   return r;
 }
@@ -113,9 +119,11 @@ function ask(question) {
 }
 
 function openInBrowser(target) {
-  const cmd = process.platform === 'darwin' ? ['open', [target]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', target]] : ['xdg-open', [target]];
+  // On Windows the path goes through cmd.exe's `start`, so it is escaped there:
+  // the folder name comes from the repository and may hold & or %VAR% (see win-spawn.mjs).
+  const w = process.platform === 'win32' ? windowsOpenCommand(target) : { file: process.platform === 'darwin' ? 'open' : 'xdg-open', args: [target], options: {} };
   try {
-    const child = spawn(cmd[0], cmd[1], { stdio: 'ignore', detached: true });
+    const child = spawn(w.file, w.args, { stdio: 'ignore', detached: true, ...w.options });
     child.on('error', () => {});
     child.unref();
     return true;
