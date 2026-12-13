@@ -78,7 +78,13 @@ function parseArgs(argv) {
 }
 
 function git(cwd, args, opts = {}) {
-  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', ...opts });
+  const argv = ['-C', cwd, ...args];
+  // On Windows, Node looks for a bare program name in the current folder before
+  // PATH, and the current folder is usually the repository being raced, so a
+  // git.exe committed there would run. Find git on PATH only (see win-spawn.mjs).
+  const w = process.platform === 'win32' ? windowsCommand('git', argv) : null;
+  if (process.platform === 'win32' && !w) fail("git isn't installed or isn't on your PATH.");
+  const r = w ? spawnSync(w.file, w.args, { encoding: 'utf8', ...opts, ...w.options }) : spawnSync('git', argv, { encoding: 'utf8', ...opts });
   if (r.error) fail("git isn't installed or isn't on your PATH.");
   return r;
 }
